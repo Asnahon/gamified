@@ -1,0 +1,132 @@
+@page "/register"
+@using Microsoft.AspNetCore.Authorization
+@attribute [AllowAnonymous]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+
+<div class="auth-container animate-fade-in">
+    <div class="glass-panel auth-box">
+        <h2 class="text-center mb-4">Register</h2>
+        
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success">@successMessage</div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input @bind="username" class="form-control glass-input w-100" placeholder="Choose a username" />
+        </div>
+        <div class="mb-4">
+            <label class="form-label">Password</label>
+            <input @bind="password" type="password" class="form-control glass-input w-100" placeholder="Choose a password" />
+        </div>
+        
+        <button class="btn-primary-glass w-100 mb-3" @onclick="HandleRegister" disabled="@isLoading">
+            @if (isLoading)
+            {
+                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            }
+            else
+            {
+                <span>Register</span>
+            }
+        </button>
+
+        <div class="text-center mt-3">
+            <span class="text-secondary">Already have an account? </span>
+            <a href="/login" class="text-info text-decoration-none">Login</a>
+        </div>
+    </div>
+</div>
+
+<style>
+    .auth-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        width: 100vw;
+        position: absolute;
+        top: 0;
+        left: 0;
+        background: url('https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=2071&auto=format&fit=crop') center/cover;
+    }
+    
+    .auth-container::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: linear-gradient(135deg, rgba(15,23,42,0.8) 0%, rgba(30,27,75,0.9) 100%);
+        z-index: 0;
+    }
+
+    .auth-box {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 400px;
+        padding: 2.5rem;
+    }
+</style>
+
+@code {
+    private string username = "";
+    private string password = "";
+    private string errorMessage = "";
+    private string successMessage = "";
+    private bool isLoading = false;
+
+    private async Task HandleRegister()
+    {
+        isLoading = true;
+        errorMessage = "";
+        successMessage = "";
+
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMessage = "Username and password cannot be empty.";
+            isLoading = false;
+            return;
+        }
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/auth/register", new { username, password });
+            if (response.IsSuccessStatusCode)
+            {
+                successMessage = "Registration successful! Redirecting to login...";
+                await Task.Delay(1500);
+                NavigationManager.NavigateTo("/login");
+            }
+            else
+            {
+                try 
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    errorMessage = error?.message ?? "Registration failed.";
+                }
+                catch
+                {
+                    var rawError = await response.Content.ReadAsStringAsync();
+                    errorMessage = string.IsNullOrWhiteSpace(rawError) ? "Registration failed." : rawError;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error connecting to server.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    public class ErrorResponse { public string message { get; set; } = ""; }
+}

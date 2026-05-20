@@ -1,0 +1,116 @@
+@page "/study"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject HttpClient Http
+
+<PageTitle>Study Room - Gamified Quiz</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <h2 class="mb-4 text-primary"><i class="bi bi-book"></i> Study Room</h2>
+
+    @if (subjects == null)
+    {
+        <div class="d-flex justify-content-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            <!-- Subjects List -->
+            <div class="col-md-4 mb-4">
+                <div class="glass-panel p-3">
+                    <h5 class="text-white mb-3">Select a Subject</h5>
+                    <div class="list-group list-group-flush">
+                        @foreach (var s in subjects)
+                        {
+                            <button class="list-group-item list-group-item-action bg-transparent text-light border-secondary @(selectedSubjectId == s.Id ? "active text-primary fw-bold" : "")" 
+                                    @onclick="() => SelectSubject(s.Id)">
+                                @s.Title
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lectures View -->
+            <div class="col-md-8">
+                @if (selectedSubjectId > 0)
+                {
+                    @if (lectures == null)
+                    {
+                        <div class="spinner-border text-primary" role="status"></div>
+                    }
+                    else if (lectures.Count == 0)
+                    {
+                        <div class="glass-panel p-4 text-center">
+                            <i class="bi bi-journal-x text-muted mb-3 d-block" style="font-size: 3rem;"></i>
+                            <h5 class="text-muted">No lectures available for this subject yet.</h5>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var l in lectures)
+                            {
+                                <div class="glass-panel p-4 border-primary">
+                                    <h3 class="text-info mb-3"><i class="bi bi-journal-text me-2"></i> @l.Title</h3>
+                                    <div class="text-light" style="white-space: pre-wrap; font-size: 1.05rem; line-height: 1.6;">
+                                        @l.Content
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="glass-panel p-5 text-center">
+                        <i class="bi bi-arrow-left-circle text-primary mb-3 d-block" style="font-size: 3rem;"></i>
+                        <h4 class="text-white">Select a subject from the list to view its study materials.</h4>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Subject>? subjects;
+    private List<Lecture>? lectures;
+    private int selectedSubjectId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            subjects = await Http.GetFromJsonAsync<List<Subject>>("api/Subjects");
+        }
+        catch { }
+    }
+
+    private async Task SelectSubject(int id)
+    {
+        selectedSubjectId = id;
+        lectures = null;
+        try
+        {
+            lectures = await Http.GetFromJsonAsync<List<Lecture>>($"api/Lectures/subject/{id}");
+        }
+        catch { }
+    }
+
+    public class Subject
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+    }
+
+    public class Lecture
+    {
+        public int Id { get; set; }
+        public int SubjectId { get; set; }
+        public string Title { get; set; } = "";
+        public string Content { get; set; } = "";
+    }
+}

@@ -1,0 +1,267 @@
+@page "/play-quiz/{QuizId:int}"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+@using System.Timers
+@implements IDisposable
+
+<PageTitle>Play Quiz</PageTitle>
+
+<div class="container mt-5 animate-fade-in text-center">
+    @if (isLoading)
+    {
+        <div class="spinner-border text-primary" role="status"></div>
+        <h4 class="text-white mt-3">Loading Quiz...</h4>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="glass-panel p-5">
+            <i class="bi bi-exclamation-triangle text-danger mb-3 d-block" style="font-size: 3rem;"></i>
+            <h4 class="text-white">@errorMessage</h4>
+            <a href="/quizzes" class="btn btn-outline-primary mt-3">Back to Quizzes</a>
+        </div>
+    }
+    else if (isFinished)
+    {
+        <div class="glass-panel p-5">
+            <h1 class="text-success mb-3"><i class="bi bi-trophy"></i> Quiz Completed!</h1>
+            <h3 class="text-white mb-4">You scored @score / @questions!.Count</h3>
+            @if (score > 0)
+            {
+                <h5 class="text-info">@submitMessage</h5>
+            }
+            else
+            {
+                <h5 class="text-warning">Keep practicing and try again to earn XP!</h5>
+            }
+            <a href="/quizzes" class="btn btn-primary mt-4">Back to Quizzes</a>
+        </div>
+    }
+    else if (currentQuestion != null)
+    {
+        <div class="glass-panel p-5 position-relative">
+            <!-- Timer Bar -->
+            <div class="progress mb-4" style="height: 25px; background: rgba(0,0,0,0.3);">
+                <div class="progress-bar @GetTimerClass() progress-bar-striped progress-bar-animated" role="progressbar" style="width: @((timeRemaining / (double)totalTimeLimit) * 100)%;" aria-valuenow="@timeRemaining" aria-valuemin="0" aria-valuemax="@totalTimeLimit">
+                    <span class="fw-bold text-dark">@timeRemaining s</span>
+                </div>
+            </div>
+
+            <h5 class="text-muted mb-3">Question @(currentIndex + 1) of @questions!.Count</h5>
+            <h2 class="text-white mb-5">@currentQuestion.Text</h2>
+
+            <div class="row justify-content-center">
+                <div class="col-md-8">
+                    @if (currentQuestion.Type == "MultipleChoice")
+                    {
+                        var optionsList = currentQuestion.Options.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var opt in optionsList)
+                            {
+                                <button class="btn btn-lg btn-outline-info text-start px-4" @onclick="() => CheckAnswer(opt)">
+                                    @opt
+                                </button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="input-group input-group-lg mb-3">
+                            <input @bind="typedAnswer" @bind:event="oninput" @onkeyup="HandleKeyUp" class="form-control glass-input text-white" placeholder="Type your answer here..." />
+                            <button class="btn btn-info px-4 fw-bold" @onclick="() => CheckAnswer(typedAnswer)">Submit</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int QuizId { get; set; }
+
+    private gamified.Components.Pages.AdminQuizzes.Quiz? quiz;
+    private List<gamified.Components.Pages.AdminQuestions.Question>? questions;
+    private gamified.Components.Pages.AdminQuestions.Question? currentQuestion;
+    
+    private bool isLoading = true;
+    private string errorMessage = "";
+    private bool isFinished = false;
+    
+    private int currentIndex = 0;
+    private int score = 0;
+    private string typedAnswer = "";
+    
+    // Timer
+    private Timer? timer;
+    private int totalTimeLimit = 30;
+    private int timeRemaining = 30;
+    
+    private string submitMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Load Quiz to get difficulty
+            quiz = await Http.GetFromJsonAsync<gamified.Components.Pages.AdminQuizzes.Quiz>($"api/Quizzes/{QuizId}");
+            if (quiz == null)
+            {
+                errorMessage = "Quiz not found.";
+                isLoading = false;
+                return;
+            }
+
+            // Set time based on difficulty
+            totalTimeLimit = quiz.Difficulty.ToLower() switch
+            {
+                "easy" => 30,
+                "medium" => 20,
+                "hard" => 10,
+                _ => 30
+            };
+
+            // Load Questions
+            questions = await Http.GetFromJsonAsync<List<gamified.Components.Pages.AdminQuestions.Question>>($"api/Questions/quiz/{QuizId}");
+            
+            if (questions == null || questions.Count == 0)
+            {
+                errorMessage = "This quiz has no questions yet. Please wait for your instructor to add some.";
+            }
+            else
+            {
+                LoadNextQuestion();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to load the quiz game. Is the API running?";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void LoadNextQuestion()
+    {
+        if (questions != null && currentIndex < questions.Count)
+        {
+            currentQuestion = questions[currentIndex];
+            typedAnswer = "";
+            StartTimer();
+        }
+        else
+        {
+            FinishQuiz();
+        }
+    }
+
+    private void StartTimer()
+    {
+        timeRemaining = totalTimeLimit;
+        if (timer != null)
+        {
+            timer.Stop();
+            timer.Dispose();
+        }
+
+        timer = new Timer(1000);
+        timer.Elapsed += async (sender, e) =>
+        {
+            timeRemaining--;
+            if (timeRemaining <= 0)
+            {
+                timer.Stop();
+                await InvokeAsync(() => CheckAnswer("")); // Time's up means wrong answer
+            }
+            await InvokeAsync(StateHasChanged);
+        };
+        timer.Start();
+    }
+
+    private void HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            CheckAnswer(typedAnswer);
+        }
+    }
+
+    private void CheckAnswer(string answer)
+    {
+        if (timer != null) timer.Stop();
+
+        if (currentQuestion != null && answer.Trim().Equals(currentQuestion.CorrectAnswer.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            score++;
+        }
+
+        currentIndex++;
+        LoadNextQuestion();
+    }
+
+    private async void FinishQuiz()
+    {
+        isFinished = true;
+        if (score > 0)
+        {
+            try
+            {
+                var response = await Http.PostAsync($"api/Quizzes/{QuizId}/submit?score={score}", null);
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<gamified.Components.Pages.TakeQuizzes.SubmitResult>();
+                    if (result != null)
+                    {
+                        submitMessage = $"You earned {result.XpEarned} XP! You are now Level {result.Level}.";
+                    }
+                }
+                else
+                {
+                    var errorJson = await response.Content.ReadAsStringAsync();
+                    try
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(errorJson);
+                        if (doc.RootElement.TryGetProperty("message", out var msgElement))
+                        {
+                            submitMessage = msgElement.GetString() ?? errorJson;
+                        }
+                        else
+                        {
+                            submitMessage = errorJson;
+                        }
+                    }
+                    catch
+                    {
+                        submitMessage = errorJson;
+                    }
+                }
+            }
+            catch
+            {
+                submitMessage = "Quiz completed, but failed to sync XP with server.";
+            }
+        }
+        StateHasChanged();
+    }
+
+    private string GetTimerClass()
+    {
+        double percentage = (double)timeRemaining / totalTimeLimit;
+        if (percentage > 0.5) return "bg-success";
+        if (percentage > 0.2) return "bg-warning";
+        return "bg-danger";
+    }
+
+    public void Dispose()
+    {
+        if (timer != null)
+        {
+            timer.Stop();
+            timer.Dispose();
+        }
+    }
+}

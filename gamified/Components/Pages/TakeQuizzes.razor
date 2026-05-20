@@ -1,0 +1,99 @@
+@page "/quizzes"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject HttpClient Http
+
+<PageTitle>Take Quizzes - Gamified Quiz</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <h2 class="mb-4 text-primary"><i class="bi bi-joystick"></i> Available Quizzes</h2>
+
+    @if (!string.IsNullOrEmpty(feedbackMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @feedbackMessage
+            <button type="button" class="btn-close" @onclick='() => feedbackMessage = ""' aria-label="Close"></button>
+        </div>
+    }
+
+    @if (quizzes == null)
+    {
+        <div class="d-flex justify-content-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (quizzes.Count == 0)
+    {
+        <p class="text-muted">No quizzes available right now.</p>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var quiz in quizzes)
+            {
+                <div class="col-md-6 col-lg-4 mb-4">
+                    <div class="glass-panel p-4 h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="mb-0 text-white">@quiz.Title</h5>
+                            <span class="badge @GetDifficultyBadgeClass(quiz.Difficulty)">@quiz.Difficulty</span>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Reward: <br/>
+                            <span class="text-info fw-bold fs-5">
+                                @(quiz.Difficulty.ToLower() == "easy" ? "1" : quiz.Difficulty.ToLower() == "medium" ? "1.5" : "2") XP
+                            </span> 
+                            <br/><small>per correct answer</small>
+                        </p>
+                        <a href="/play-quiz/@quiz.Id" class="btn btn-primary-glass mt-auto w-100">
+                            Play Game <i class="bi bi-play-fill"></i>
+                        </a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Quiz>? quizzes;
+    private string feedbackMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            quizzes = await Http.GetFromJsonAsync<List<Quiz>>("api/Quizzes");
+        }
+        catch { }
+    }
+
+    private string GetDifficultyBadgeClass(string diff) => diff.ToLower() switch
+    {
+        "easy" => "bg-success",
+        "medium" => "bg-warning text-dark",
+        "hard" => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private double GetMultiplier(string diff) => diff.ToLower() switch
+    {
+        "easy" => 1.0,
+        "medium" => 1.5,
+        "hard" => 2.0,
+        _ => 1.0
+    };
+
+    public class Quiz
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Difficulty { get; set; } = "";
+    }
+
+    public class SubmitResult
+    {
+        public int XpEarned { get; set; }
+        public int TotalXP { get; set; }
+        public int Level { get; set; }
+    }
+}

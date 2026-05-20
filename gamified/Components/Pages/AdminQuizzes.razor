@@ -1,0 +1,186 @@
+@page "/admin/quizzes"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+
+<PageTitle>Manage Quizzes - Admin</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-info"><i class="bi bi-card-checklist"></i> Quizzes</h2>
+        <button class="btn btn-info" @onclick="ShowAddForm"><i class="bi bi-plus-lg"></i> Add New Quiz</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger mb-3">@errorMessage</div>
+    }
+
+    @if (quizzes == null)
+    {
+        <div class="spinner-border text-info" role="status"></div>
+    }
+    else
+    {
+        <div class="table-responsive glass-panel p-3 border-info">
+            <table class="table table-dark table-hover mb-0 bg-transparent">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Topic ID</th>
+                        <th>Difficulty</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var q in quizzes)
+                    {
+                        <tr>
+                            <td>@q.Title</td>
+                            <td>@q.TopicId</td>
+                            <td><span class="badge bg-secondary">@q.Difficulty</span></td>
+                            <td>
+                                <a href="/admin/quizzes/@q.Id/questions" class="btn btn-sm btn-outline-info me-2"><i class="bi bi-list-check"></i> Manage Questions</a>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteQuiz(q.Id)"><i class="bi bi-trash"></i></button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (isFormVisible)
+    {
+        <div class="glass-panel p-4 mt-4 border-info">
+            <h4>Add New Quiz</h4>
+            <div class="mb-3">
+                <label>Title</label>
+                <input @bind="newQuiz.Title" class="form-control glass-input" />
+            </div>
+            <div class="mb-3">
+                <label>Topic</label>
+                @if (topics == null || topics.Count == 0)
+                {
+                    <div class="alert alert-warning">Please create a Topic first before adding a Quiz!</div>
+                }
+                else
+                {
+                    <select @bind="newQuiz.TopicId" class="form-select glass-input text-dark">
+                        <option value="0">-- Select a Topic --</option>
+                        @foreach (var t in topics)
+                        {
+                            <option value="@t.Id">@t.Title</option>
+                        }
+                    </select>
+                }
+            </div>
+            <div class="mb-3">
+                <label>Difficulty</label>
+                <select @bind="newQuiz.Difficulty" class="form-select glass-input text-dark">
+                    <option value="Easy">Easy</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Hard">Hard</option>
+                </select>
+            </div>
+            <button class="btn btn-info" @onclick="SaveQuiz" disabled="@(newQuiz.TopicId == 0)">Save</button>
+            <button class="btn btn-secondary" @onclick="() => isFormVisible = false">Cancel</button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Quiz>? quizzes;
+    private List<Topic>? topics;
+    private bool isFormVisible = false;
+    private string errorMessage = "";
+    private Quiz newQuiz = new() { Difficulty = "Medium", TopicId = 0 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTopics();
+        await LoadQuizzes();
+    }
+
+    private async Task LoadTopics()
+    {
+        try
+        {
+            topics = await Http.GetFromJsonAsync<List<Topic>>("api/Topics");
+        }
+        catch
+        {
+            topics = new List<Topic>();
+        }
+    }
+
+    private async Task LoadQuizzes()
+    {
+        try
+        {
+            quizzes = await Http.GetFromJsonAsync<List<Quiz>>("api/Quizzes");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to load quizzes. Is the API running?";
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        newQuiz = new Quiz() { Difficulty = "Medium", TopicId = topics?.FirstOrDefault()?.Id ?? 0 };
+        isFormVisible = true;
+        errorMessage = "";
+    }
+
+    private async Task SaveQuiz()
+    {
+        try
+        {
+            if (newQuiz.TopicId == 0)
+            {
+                errorMessage = "Please select a valid topic.";
+                return;
+            }
+
+            var response = await Http.PostAsJsonAsync("api/Quizzes", newQuiz);
+            if (response.IsSuccessStatusCode)
+            {
+                isFormVisible = false;
+                await LoadQuizzes();
+            }
+            else
+            {
+                errorMessage = "Failed to save quiz. Make sure the Topic ID is valid and exists in the database.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error connecting to the API.";
+        }
+    }
+
+    private async Task DeleteQuiz(int id)
+    {
+        try
+        {
+            await Http.DeleteAsync($"api/Quizzes/{id}");
+            await LoadQuizzes();
+        }
+        catch { }
+    }
+
+    public class Quiz
+    {
+        public int Id { get; set; }
+        public int TopicId { get; set; }
+        public string Title { get; set; } = "";
+        public string Difficulty { get; set; } = "Medium";
+    }
+
+    public class Topic
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+    }
+}

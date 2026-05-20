@@ -1,0 +1,189 @@
+@page "/admin/lectures"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+
+<PageTitle>Manage Lectures - Admin</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-warning"><i class="bi bi-journal-text"></i> Lectures</h2>
+        @if (selectedSubjectId > 0)
+        {
+            <button class="btn btn-warning" @onclick="ShowAddForm"><i class="bi bi-plus-lg"></i> Add New Lecture</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    @if (subjects == null)
+    {
+        <div class="spinner-border text-warning" role="status"></div>
+    }
+    else
+    {
+        <div class="mb-4">
+            <label class="form-label text-white">Select Subject</label>
+            <select class="form-select bg-dark text-white border-warning" @onchange="OnSubjectSelected">
+                <option value="0">-- Select a Subject --</option>
+                @foreach (var s in subjects)
+                {
+                    <option value="@s.Id">@s.Title</option>
+                }
+            </select>
+        </div>
+    }
+
+    @if (selectedSubjectId > 0)
+    {
+        @if (lectures == null)
+        {
+            <div class="spinner-border text-warning" role="status"></div>
+        }
+        else if (lectures.Count == 0)
+        {
+            <p class="text-muted">No lectures found for this subject.</p>
+        }
+        else
+        {
+            <div class="row">
+                @foreach (var l in lectures)
+                {
+                    <div class="col-md-12 mb-3">
+                        <div class="glass-panel p-3 border-warning">
+                            <h4>@l.Title</h4>
+                            <p class="text-muted" style="white-space: pre-wrap;">@l.Content</p>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteLecture(l.Id)"><i class="bi bi-trash"></i> Delete</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+
+    @if (isFormVisible)
+    {
+        <div class="glass-panel p-4 mt-4 border-warning">
+            <h4>Add New Lecture</h4>
+            <div class="mb-3">
+                <label>Title</label>
+                <input @bind="newLecture.Title" class="form-control glass-input" />
+            </div>
+            <div class="mb-3">
+                <label>Content</label>
+                <textarea @bind="newLecture.Content" class="form-control glass-input" rows="5"></textarea>
+            </div>
+            <button class="btn btn-warning" @onclick="SaveLecture">Save</button>
+            <button class="btn btn-secondary" @onclick="() => isFormVisible = false">Cancel</button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Subject>? subjects;
+    private List<Lecture>? lectures;
+    private int selectedSubjectId = 0;
+    private bool isFormVisible = false;
+    private Lecture newLecture = new();
+
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            subjects = await Http.GetFromJsonAsync<List<Subject>>("api/Subjects");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading subjects: {ex.Message}. Is the API running?";
+            subjects = new List<Subject>();
+        }
+    }
+
+    private async Task OnSubjectSelected(ChangeEventArgs e)
+    {
+        errorMessage = "";
+        if (int.TryParse(e.Value?.ToString(), out int id))
+        {
+            selectedSubjectId = id;
+            if (id > 0)
+            {
+                await LoadLectures();
+            }
+            else
+            {
+                lectures = null;
+            }
+            isFormVisible = false;
+        }
+    }
+
+    private async Task LoadLectures()
+    {
+        try
+        {
+            lectures = await Http.GetFromJsonAsync<List<Lecture>>($"api/Lectures/subject/{selectedSubjectId}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to load lectures. Did you restart the API project?";
+            lectures = new List<Lecture>();
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        newLecture = new Lecture { SubjectId = selectedSubjectId };
+        isFormVisible = true;
+    }
+
+    private async Task SaveLecture()
+    {
+        try
+        {
+            newLecture.SubjectId = selectedSubjectId;
+            var response = await Http.PostAsJsonAsync("api/Lectures", newLecture);
+            if (response.IsSuccessStatusCode)
+            {
+                isFormVisible = false;
+                await LoadLectures();
+            }
+            else
+            {
+                errorMessage = "Failed to save lecture. Ensure the API is fully updated and running.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error connecting to the API while saving the lecture.";
+        }
+    }
+
+    private async Task DeleteLecture(int id)
+    {
+        try
+        {
+            await Http.DeleteAsync($"api/Lectures/{id}");
+            await LoadLectures();
+        }
+        catch { }
+    }
+
+    public class Subject
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+    }
+
+    public class Lecture
+    {
+        public int Id { get; set; }
+        public int SubjectId { get; set; }
+        public string Title { get; set; } = "";
+        public string Content { get; set; } = "";
+    }
+}

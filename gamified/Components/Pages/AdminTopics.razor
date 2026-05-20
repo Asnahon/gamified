@@ -1,0 +1,141 @@
+@page "/admin/subjects/{SubjectId:int}/topics"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+
+<PageTitle>Manage Topics - Admin</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a href="/admin/subjects" class="text-secondary text-decoration-none mb-2 d-inline-block"><i class="bi bi-arrow-left"></i> Back to Subjects</a>
+            <h2 class="text-warning"><i class="bi bi-bookmark-star"></i> Topics for Subject #@SubjectId</h2>
+        </div>
+        <button class="btn btn-warning" @onclick="ShowAddForm"><i class="bi bi-plus-lg"></i> Add Topic</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    @if (topics == null)
+    {
+        <div class="spinner-border text-warning" role="status"></div>
+    }
+    else if (topics.Count == 0)
+    {
+        <div class="glass-panel p-4 text-center border-warning">
+            <h5 class="text-muted">No topics added yet.</h5>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var t in topics)
+            {
+                <div class="col-12 mb-3">
+                    <div class="glass-panel p-3 border-warning d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-1">@t.Title</h5>
+                            <p class="text-muted mb-0"><small>@t.Description</small></p>
+                        </div>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTopic(t.Id)"><i class="bi bi-trash"></i> Delete</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (isFormVisible)
+    {
+        <div class="glass-panel p-4 mt-4 border-warning">
+            <h4>Add New Topic</h4>
+            <div class="mb-3">
+                <label>Topic Title</label>
+                <input @bind="newTopic.Title" class="form-control glass-input" />
+            </div>
+            <div class="mb-3">
+                <label>Description</label>
+                <textarea @bind="newTopic.Description" class="form-control glass-input" rows="2"></textarea>
+            </div>
+
+            <button class="btn btn-warning" @onclick="SaveTopic">Save Topic</button>
+            <button class="btn btn-secondary" @onclick="() => isFormVisible = false">Cancel</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int SubjectId { get; set; }
+
+    private List<Topic>? topics;
+    private bool isFormVisible = false;
+    private Topic newTopic = new();
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTopics();
+    }
+
+    private async Task LoadTopics()
+    {
+        try
+        {
+            topics = await Http.GetFromJsonAsync<List<Topic>>($"api/Topics?subjectId={SubjectId}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to load topics. Is the API running?";
+            topics = new List<Topic>();
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        newTopic = new Topic { SubjectId = SubjectId };
+        isFormVisible = true;
+    }
+
+    private async Task SaveTopic()
+    {
+        try
+        {
+            newTopic.SubjectId = SubjectId;
+            var response = await Http.PostAsJsonAsync("api/Topics", newTopic);
+            if (response.IsSuccessStatusCode)
+            {
+                isFormVisible = false;
+                await LoadTopics();
+            }
+            else
+            {
+                errorMessage = "Failed to save the topic.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error connecting to the API.";
+        }
+    }
+
+    private async Task DeleteTopic(int id)
+    {
+        try
+        {
+            await Http.DeleteAsync($"api/Topics/{id}");
+            await LoadTopics();
+        }
+        catch { }
+    }
+
+    public class Topic
+    {
+        public int Id { get; set; }
+        public int SubjectId { get; set; }
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+    }
+}

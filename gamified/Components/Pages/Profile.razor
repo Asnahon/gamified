@@ -1,0 +1,91 @@
+@page "/profile"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject HttpClient Http
+
+<PageTitle>My Profile</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <div class="glass-panel p-5">
+        <h2 class="mb-4 text-primary"><i class="bi bi-person-badge"></i> Player Profile</h2>
+        
+        @if (userProfile == null)
+        {
+            <div class="d-flex justify-content-center py-5">
+                <div class="spinner-border text-primary" role="status"></div>
+            </div>
+        }
+        else
+        {
+            <div class="row text-center text-md-start">
+                <div class="col-md-4 mb-4">
+                    <div class="avatar-circle bg-dark text-white mx-auto mx-md-0 d-flex justify-content-center align-items-center rounded-circle border border-3 border-secondary" style="width: 150px; height: 150px; font-size: 4rem;">
+                        <i class="bi bi-robot"></i>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <h1 class="display-5 fw-bold mb-1">@userProfile.Username</h1>
+                    <p class="text-info mb-4 fs-5"><i class="bi bi-shield-shaded"></i> Role: @userProfile.Role</p>
+                    
+                    <div class="row text-center mt-4">
+                        <div class="col-4">
+                            <div class="p-3 glass-panel h-100">
+                                <h3 class="text-warning mb-0">@userProfile.Level</h3>
+                                <small class="text-muted">Current Level</small>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-3 glass-panel h-100">
+                                <h3 class="text-success mb-0">@userProfile.XP</h3>
+                                <small class="text-muted">Total XP</small>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-3 glass-panel h-100">
+                                <h3 class="text-primary mb-0">@userProfile.RequiredXpForNextLevel</h3>
+                                <small class="text-muted">XP for Next Lvl</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private UserProfile? userProfile;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            userProfile = await Http.GetFromJsonAsync<UserProfile>("api/Users/profile");
+            
+            if (AuthStateTask != null)
+            {
+                var authState = await AuthStateTask;
+                var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+                if (!string.IsNullOrEmpty(roleClaim) && userProfile != null && string.IsNullOrEmpty(userProfile.Role))
+                {
+                    userProfile.Role = roleClaim;
+                }
+            }
+        }
+        catch { }
+    }
+
+    public class UserProfile
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = "";
+        public string Role { get; set; } = "";
+        public int XP { get; set; }
+        public int Level { get; set; }
+        public int CurrentLevelXp { get; set; }
+        public int RequiredXpForNextLevel { get; set; }
+    }
+}

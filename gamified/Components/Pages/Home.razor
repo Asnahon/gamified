@@ -1,0 +1,81 @@
+@page "/"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject HttpClient Http
+
+<PageTitle>Student Dashboard - Gamified Quiz</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <div class="row">
+        <!-- Hero Profile Widget -->
+        <div class="col-12 mb-4">
+            <div class="glass-panel p-4 d-flex align-items-center flex-wrap gap-4" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(236, 72, 153, 0.2) 100%); border-left: 4px solid var(--primary-color);">
+                <div class="avatar-circle bg-dark text-white d-flex justify-content-center align-items-center rounded-circle border border-2 border-primary" style="width: 80px; height: 80px; font-size: 2rem;">
+                    <i class="bi bi-person-fill"></i>
+                </div>
+                <div class="flex-grow-1">
+                    @if (userProfile == null)
+                    {
+                        <h3 class="mb-0">Welcome back!</h3>
+                        <p class="text-muted mb-0">Loading stats...</p>
+                    }
+                    else
+                    {
+                        <h3 class="mb-1 text-white">Welcome, @userProfile.Username!</h3>
+                        <p class="text-light mb-0"><i class="bi bi-star-fill text-warning"></i> Level <strong class="fs-5">@userProfile.Level</strong> Hero</p>
+                    }
+                </div>
+                @if (userProfile != null)
+                {
+                    <div class="xp-widget text-end">
+                        <div class="d-flex justify-content-between mb-1">
+                            <small class="text-light">Current XP</small>
+                            <small class="text-light fw-bold">@userProfile.CurrentLevelXp / @userProfile.RequiredXpForNextLevel</small>
+                        </div>
+                        <div class="progress bg-dark" style="height: 10px; width: 200px; border-radius: 5px;">
+                            @{
+                                var percentage = (double)userProfile.CurrentLevelXp / userProfile.RequiredXpForNextLevel * 100;
+                            }
+                            <div class="progress-bar bg-primary" role="progressbar" style="width: @percentage%;" aria-valuenow="@percentage" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                        <small class="text-info mt-1 d-block text-end">Total XP: @userProfile.XP</small>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="col-md-6 mb-4">
+            <div class="glass-panel p-4 h-100 text-center">
+                <i class="bi bi-joystick text-primary mb-3 d-block" style="font-size: 3rem;"></i>
+                <h4>Ready for a Challenge?</h4>
+                <p class="text-muted">Jump into the arena and earn XP.</p>
+                <a href="/quizzes" class="btn-primary-glass mt-2 text-decoration-none d-inline-block">Take Quizzes</a>
+            </div>
+        </div>
+        <div class="col-md-6 mb-4">
+            <div class="glass-panel p-4 h-100 text-center">
+                <i class="bi bi-trophy text-warning mb-3 d-block" style="font-size: 3rem;"></i>
+                <h4>Leaderboard & Stats</h4>
+                <p class="text-muted">Check out how you rank among peers.</p>
+                <a href="/profile" class="btn btn-outline-light mt-2 px-4 py-2" style="border-radius: 8px;">View Profile</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private gamified.Components.Pages.Profile.UserProfile? userProfile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            userProfile = await Http.GetFromJsonAsync<gamified.Components.Pages.Profile.UserProfile>("api/Users/profile");
+        }
+        catch
+        {
+            // Error handled globally or quietly
+        }
+    }
+}

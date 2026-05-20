@@ -1,0 +1,96 @@
+@page "/admin/subjects"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+
+<PageTitle>Manage Subjects - Admin</PageTitle>
+
+<div class="container mt-4 animate-fade-in">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-warning"><i class="bi bi-book"></i> Subjects</h2>
+        <button class="btn btn-warning" @onclick="ShowAddForm"><i class="bi bi-plus-lg"></i> Add New Subject</button>
+    </div>
+
+    @if (subjects == null)
+    {
+        <div class="spinner-border text-warning" role="status"></div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var s in subjects)
+            {
+                <div class="col-md-6 mb-3">
+                    <div class="glass-panel p-3 border-warning">
+                        <h4>@s.Title</h4>
+                        <p class="text-muted">@s.Description</p>
+                        <div class="mt-3">
+                            <a href="/admin/subjects/@s.Id/topics" class="btn btn-sm btn-outline-info me-2"><i class="bi bi-bookmark-star"></i> Manage Topics</a>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteSubject(s.Id)"><i class="bi bi-trash"></i> Delete</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (isFormVisible)
+    {
+        <div class="glass-panel p-4 mt-4 border-warning">
+            <h4>Add New Subject</h4>
+            <div class="mb-3">
+                <label>Title</label>
+                <input @bind="newSubject.Title" class="form-control glass-input" />
+            </div>
+            <div class="mb-3">
+                <label>Description</label>
+                <input @bind="newSubject.Description" class="form-control glass-input" />
+            </div>
+            <button class="btn btn-warning" @onclick="SaveSubject">Save</button>
+            <button class="btn btn-secondary" @onclick="() => isFormVisible = false">Cancel</button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Subject>? subjects;
+    private bool isFormVisible = false;
+    private Subject newSubject = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSubjects();
+    }
+
+    private async Task LoadSubjects()
+    {
+        subjects = await Http.GetFromJsonAsync<List<Subject>>("api/Subjects");
+    }
+
+    private void ShowAddForm()
+    {
+        newSubject = new Subject();
+        isFormVisible = true;
+    }
+
+    private async Task SaveSubject()
+    {
+        await Http.PostAsJsonAsync("api/Subjects", newSubject);
+        isFormVisible = false;
+        await LoadSubjects();
+    }
+
+    private async Task DeleteSubject(int id)
+    {
+        var response = await Http.DeleteAsync($"api/Subjects/{id}");
+        Console.WriteLine($"Delete request for subject {id} returned {response.StatusCode} - {await response.Content.ReadAsStringAsync()}");
+        await LoadSubjects();
+    }
+
+    public class Subject
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+    }
+}
